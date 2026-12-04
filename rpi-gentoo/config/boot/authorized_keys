@@ -1,0 +1,2 @@
+# SSH public keys allowed to log in as root, one per line (password login
+# is disabled). Paste the contents of your ~/.ssh/id_ed25519.pub here.

@@ -1,0 +1,50 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 0.1
+      Plane Cell Count: 40
+      Color: 200; 200; 200
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Course and car
+      Enabled: true
+      Topic:
+        Value: /sim/markers
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: true
+      Marker Scale: 0.2
+    - Class: rviz_default_plugins/Odometry
+      Name: Odometry (dead reckoning)
+      Enabled: true
+      Topic:
+        Value: /odom
+      Keep: 1
+      Shape:
+        Value: Arrow
+        Shaft Length: 0.1
+        Shaft Radius: 0.005
+        Head Length: 0.03
+        Head Radius: 0.012
+      Covariance:
+        Value: false
+  Global Options:
+    Background Color: 245; 245; 240
+    Fixed Frame: map
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Current View
+      Scale: 450
+      X: 0.5
+      Y: 0.85
+Window Geometry:
+  Height: 900
+  Width: 1100

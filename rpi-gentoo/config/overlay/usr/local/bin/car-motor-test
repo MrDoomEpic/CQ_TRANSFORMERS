@@ -1,0 +1,125 @@
+#!/opt/car/env/bin/python3
+"""Spin the car motors through the L298N to check the wiring.
+
+usage: car-motor-test [left|right|both|spin] [SPEED] [SECONDS] [--freq HZ]
+
+SPEED is -100..100 percent of full power, negative = reverse (default 40).
+spin turns in place: left side at SPEED, right side at -SPEED (positive =
+clockwise seen from above).
+SECONDS is how long to run, at most 10 (default 1). --freq sets the PWM
+frequency (default 1000 Hz). Lift the wheels off the ground first.
+The motors stop on exit, Ctrl-C and kill included.
+
+Wiring (BCM GPIO, header pin), ENA/ENB jumpers removed:
+  left  motors OUT1/OUT2: ENA GPIO12 (32)  IN1 GPIO16 (36)  IN2 GPIO20 (38)
+  right motors OUT3/OUT4: ENB GPIO13 (33)  IN3 GPIO21 (40)  IN4 GPIO26 (37)
+  L298N GND to a Pi GND (34 or 39). Leave the L298N +5V unconnected.
+Forward = IN1/IN3 high. If a side runs backwards, swap its two OUT wires.
+"""
+import os
+import signal
+import sys
+import time
+
+import gpiod
+from gpiod.line import Direction, Value
+
+GPIOCHIP = "/dev/gpiochip0"        # pinctrl-rp1: the 40-pin header
+PWM_DEVICE = "1f00098000.pwm"      # RP1 pwm0 (dtoverlay=pwm-2chan,pin=12,...)
+SIDES = {                          # side: (pwm channel, IN forward, IN reverse)
+    "left": (0, 16, 20),
+    "right": (1, 21, 26),
+}
+
+
+def write(path, value):
+    with open(path, "w") as f:
+        f.write(str(value))
+
+
+def find_pwmchip():
+    for name in sorted(os.listdir("/sys/class/pwm")):
+        chip = f"/sys/class/pwm/{name}"
+        if os.path.realpath(f"{chip}/device").endswith(PWM_DEVICE):
+            return chip
+    sys.exit("RP1 PWM not found: is dtoverlay=pwm-2chan,pin=12,func=4,"
+             "pin2=13,func2=4 in /boot/config.txt?")
+
+
+class Pwm:
+    def __init__(self, chip, channel, period_ns):
+        self.chip, self.channel = chip, channel
+        self.path = f"{chip}/pwm{channel}"
+        if not os.path.isdir(self.path):
+            write(f"{chip}/export", channel)
+            for _ in range(100):
+                if os.path.exists(f"{self.path}/enable"):
+                    break
+                time.sleep(0.01)
+        self.period = period_ns
+        write(f"{self.path}/enable", 0)
+        write(f"{self.path}/duty_cycle", 0)
+        write(f"{self.path}/period", period_ns)
+        write(f"{self.path}/enable", 1)
+
+    def set(self, fraction):
+        write(f"{self.path}/duty_cycle", round(self.period * fraction))
+
+    def close(self):
+        write(f"{self.path}/duty_cycle", 0)
+        write(f"{self.path}/enable", 0)
+        write(f"{self.chip}/unexport", self.channel)
+
+
+def main():
+    args = sys.argv[1:]
+    freq = 1000.0
+    if "--freq" in args:
+        i = args.index("--freq")
+        freq = float(args[i + 1])
+        del args[i:i + 2]
+    if args and args[0] in ("-h", "--help"):
+        sys.exit(__doc__)
+    side = args[0] if args else "both"
+    speed = float(args[1]) if len(args) > 1 else 40.0
+    seconds = float(args[2]) if len(args) > 2 else 1.0
+    if side not in ("left", "right", "both", "spin") or not -100 <= speed <= 100 \
+            or not 0 < seconds <= 10 or not 50 <= freq <= 40000:
+        sys.exit(__doc__)
+    sides = ["left", "right"] if side in ("both", "spin") else [side]
+    # per-side signed speed: spin drives the right side the other way
+    signed = {s: (-speed if side == "spin" and s == "right" else speed) for s in sides}
+
+    # SIGTERM/SIGHUP unwind through the finally below like Ctrl-C does
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, lambda *_: sys.exit(1))
+
+    chip = find_pwmchip()
+    pins = [pin for s in SIDES.values() for pin in s[1:]]
+    request = gpiod.request_lines(GPIOCHIP, consumer="car-motor-test", config={
+        tuple(pins): gpiod.LineSettings(direction=Direction.OUTPUT,
+                                        output_value=Value.INACTIVE)})
+    pwms = []
+    try:
+        for s in sides:
+            channel, fwd, rev = SIDES[s]
+            pwm = Pwm(chip, channel, round(1e9 / freq))
+            pwms.append(pwm)
+            sp = signed[s]
+            request.set_values({
+                fwd: Value.ACTIVE if sp > 0 else Value.INACTIVE,
+                rev: Value.ACTIVE if sp < 0 else Value.INACTIVE})
+            pwm.set(abs(sp) / 100)
+        print(f"{'spin' if side == 'spin' else ' + '.join(sides)}: {speed:+.0f}% at {freq:.0f} Hz "
+              f"for {seconds:g} s", flush=True)
+        time.sleep(seconds)
+    finally:
+        for pwm in pwms:
+            pwm.close()
+        request.set_values({pin: Value.INACTIVE for pin in pins})
+        request.release()
+    print("stopped")
+
+
+if __name__ == "__main__":
+    main()

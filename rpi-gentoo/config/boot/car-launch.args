@@ -1,0 +1,4 @@
+# Arguments for "ros2 launch car_bringup car.launch.py" at boot (lines
+# starting with # are ignored). Cameras and vision are off by default; to
+# start them at boot, put on a line of its own:
+#   camera:=true vision:=true

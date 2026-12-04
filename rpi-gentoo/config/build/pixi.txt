@@ -1,0 +1,6 @@
+# pixi used by step 04 to install the ROS environment (ros/pixi.toml, the
+# "car" environment) into the target, run inside the target root under
+# qemu. Static musl build from the GitHub release, checked against this
+# sha256 (from the release's .sha256 file).
+PIXI_VERSION=v0.84.2
+PIXI_SHA256_aarch64=0957b6352d077bb3ffcce913f90b1e6cfbc6b98888a45d59ee2910e8c4811110

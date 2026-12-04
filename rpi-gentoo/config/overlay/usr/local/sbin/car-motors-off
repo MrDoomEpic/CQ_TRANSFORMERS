@@ -1,0 +1,11 @@
+#!/bin/sh
+# Safety net: stop the motors whatever happened to the process that drove
+# them. Exported sysfs PWM channels keep their duty cycle when their owner
+# dies (even by SIGKILL), so zero and disable every exported channel. The
+# L298N enable inputs are the PWM pins: duty 0 = motors off.
+for pwm in /sys/class/pwm/pwmchip*/pwm[0-9]*; do
+    [ -d "$pwm" ] || continue
+    echo 0 > "$pwm/duty_cycle" 2>/dev/null
+    echo 0 > "$pwm/enable" 2>/dev/null
+done
+exit 0

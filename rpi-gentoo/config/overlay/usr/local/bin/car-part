@@ -1,0 +1,57 @@
+#!/bin/bash
+# Start or stop a heavy part of the car application by hand (the car
+# service starts only the light ones: status, drive).
+#
+#   car-part start camera|vision [launch args...]
+#   car-part stop camera|vision
+#   car-part status
+#
+# camera: car_camera camera.launch.py (both sensors)
+# vision: car_vision vision.launch.py (semaphore + sign/box detector;
+#         needs the camera running). Output goes to syslog (logread | grep car-<part>).
+# Parts run until stopped or the car service restarts (which stops every
+# ROS node).
+
+set -u
+[ -n "${CAR_ENV_LOADED:-}" ] || . /usr/local/lib/car/env.sh
+mkdir -p /run/car
+declare -A LAUNCH=([camera]="car_camera camera.launch.py" [vision]="car_vision vision.launch.py")
+
+pidof_part() {
+    local pid
+    pid=$(cat "/run/car/part-$1.pid" 2>/dev/null) || return 1
+    kill -0 "$pid" 2>/dev/null && echo "$pid"
+}
+
+cmd=${1:-status}
+part=${2:-}
+case "$cmd" in
+    start)
+        [ -n "${LAUNCH[$part]:-}" ] || { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; exit 1; }
+        if pid=$(pidof_part "$part"); then echo "$part already running ($pid)"; exit 0; fi
+        shift 2
+        # job control: own process group (stop reaches every node) and
+        # SIGINT not ignored (non-interactive bash ignores it in background jobs)
+        set -m
+        bash -c 'ros2 launch $1 $2 "${@:3}" 2>&1 | logger -t "car-$0"' \
+            "$part" ${LAUNCH[$part]} "$@" </dev/null >/dev/null 2>&1 &
+        echo $! > "/run/car/part-$part.pid"
+        set +m
+        echo "$part started ($!), logs: logread | grep car-$part"
+        ;;
+    stop)
+        [ -n "${LAUNCH[$part]:-}" ] || { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; exit 1; }
+        pid=$(pidof_part "$part") || { echo "$part not running"; exit 0; }
+        kill -INT -- "-$pid" 2>/dev/null
+        for _ in $(seq 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+        kill -KILL -- "-$pid" 2>/dev/null
+        rm -f "/run/car/part-$part.pid"
+        echo "$part stopped"
+        ;;
+    status)
+        for p in camera vision; do
+            if pid=$(pidof_part "$p"); then echo "$p: running ($pid)"; else echo "$p: stopped"; fi
+        done
+        ;;
+    *) sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; exit 1 ;;
+esac

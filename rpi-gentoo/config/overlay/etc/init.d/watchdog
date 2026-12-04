@@ -1,0 +1,21 @@
+#!/sbin/openrc-run
+# Hardware watchdog (bcm2835-wdt): busybox watchdog feeds /dev/watchdog every
+# 2 s; if the system hangs and stops feeding it for 15 s, the SoC resets.
+# Together with panic=5 (cmdline.txt) a hung or crashed car reboots by itself,
+# and the ramoops overlay (config.txt) keeps the kernel log of the boot that
+# died: cat /sys/fs/pstore/* after the reboot.
+
+description="Hardware watchdog (reset after a 15 s hang)"
+
+command="/sbin/watchdog"
+command_args="-F -T 15 -t 2 /dev/watchdog"
+command_background="yes"
+pidfile="/run/watchdog.pid"
+# Stopping must not leave an armed watchdog that resets the car: the
+# busybox watchdog disarms it (magic close) on SIGTERM.
+retry="TERM/5"
+
+depend() {
+	need dev
+	use logger
+}

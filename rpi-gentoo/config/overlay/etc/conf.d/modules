@@ -1,0 +1,5 @@
+# Modules loaded at boot by the OpenRC modules service (no modalias to load
+# them automatically).
+# i2c-dev: /dev/i2c-* character devices, for smbus2 / i2c-tools (servo and
+# ESC boards such as the PCA9685, IMUs).
+modules="i2c-dev"

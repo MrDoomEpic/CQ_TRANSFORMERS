@@ -1,0 +1,4 @@
+# busybox syslogd: -n foreground (for OpenRC), -C<KiB> in-memory ring buffer.
+SYSLOGD_OPTS="-n -C256"
+# busybox klogd: -n foreground.
+KLOGD_OPTS="-n"

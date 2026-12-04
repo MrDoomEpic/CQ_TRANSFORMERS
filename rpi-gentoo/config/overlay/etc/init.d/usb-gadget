@@ -1,0 +1,34 @@
+#!/sbin/openrc-run
+# Network over the USB-C cable: when a computer powers the Pi, g_cdc (loaded
+# by the initramfs) gives it an Ethernet link. The Pi is 10.55.0.1 and hands
+# the computer 10.55.0.2 by DHCP (no router or DNS: the computer keeps its
+# own internet route). Serial console on the same cable: see inittab.
+
+description="USB gadget network (Pi 10.55.0.1, computer 10.55.0.2)"
+
+command="/usr/sbin/udhcpd"
+command_args="-f /etc/udhcpd.usb0.conf"
+command_background="yes"
+pidfile="/run/udhcpd.usb0.pid"
+
+depend() {
+	need localmount
+	after mdev
+	use logger
+}
+
+start_pre() {
+	modprobe g_cdc 2>/dev/null
+	i=0
+	while [ ! -e /sys/class/net/usb0 ] && [ $i -lt 10 ]; do
+		sleep 0.5
+		i=$((i + 1))
+	done
+	if [ ! -e /sys/class/net/usb0 ]; then
+		ewarn "usb0 not present (dtoverlay=dwc2,dr_mode=peripheral in config.txt?)"
+		return 1
+	fi
+	ip addr replace 10.55.0.1/24 dev usb0
+	ip link set usb0 up
+	touch /run/udhcpd.usb0.leases
+}

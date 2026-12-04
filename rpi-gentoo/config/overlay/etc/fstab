@@ -1,0 +1,11 @@
+# /etc/fstab
+#
+# The root filesystem is assembled by the initramfs: the system squashfs
+# (partition 2, read-only) with a RAM overlay on top, so the system can
+# write anywhere but every boot starts clean. The initramfs also mounts,
+# read-only:
+#   /boot  boot partition (FAT, label CARBOOT)
+#   /app   application partition (ext4, label CARAPP), written only by car-app
+
+tmpfs   /tmp    tmpfs   mode=1777,nosuid,nodev   0 0
+pstore  /sys/fs/pstore  pstore  nosuid,nodev,noexec  0 0

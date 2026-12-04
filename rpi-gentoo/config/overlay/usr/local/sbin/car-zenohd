@@ -1,0 +1,5 @@
+#!/bin/bash
+# Zenoh router for ROS 2 (rmw_zenoh): every node on the car and on the
+# laptop finds the others through it. Listens on tcp/7447 (all interfaces).
+. /usr/local/lib/car/env.sh --no-app
+exec "$CONDA_PREFIX/lib/rmw_zenoh_cpp/rmw_zenohd"

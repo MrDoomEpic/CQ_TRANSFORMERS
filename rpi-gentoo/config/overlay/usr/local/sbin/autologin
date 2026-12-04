@@ -1,0 +1,6 @@
+#!/bin/sh
+# Console login program for getty -n -l: a root login shell (bash, with the
+# ROS 2 environment from /etc/profile.d/car-ros.sh), no prompt.
+export HOME=/root USER=root LOGNAME=root SHELL=/bin/bash
+cd /root 2>/dev/null || cd /
+exec /bin/bash -l

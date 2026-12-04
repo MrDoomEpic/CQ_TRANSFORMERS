@@ -1,0 +1,8 @@
+#!/bin/sh
+# Root console on the USB gadget serial port (ttyGS0, /dev/ttyACM0 on the
+# computer powering the Pi). Waits for the port so init does not see a
+# getty failing in a loop when no gadget is loaded.
+while [ ! -e /dev/ttyGS0 ]; do
+    sleep 2
+done
+exec /sbin/getty -n -l /usr/local/sbin/autologin 115200 ttyGS0 vt100

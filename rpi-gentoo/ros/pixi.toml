@@ -1,0 +1,64 @@
+# ROS 2 Jazzy workspace for the car (RoboStack + conda-forge).
+# One lock file for both machines:
+#   dev  (linux-64)      this laptop: tools, visualisation, tests
+#   car  (linux-aarch64) the Pi: baked into the system image by build step 04
+# Our packages live in src/ (colcon, ament_python).
+
+[workspace]
+name = "car"
+channels = ["https://prefix.dev/robostack-jazzy", "https://prefix.dev/conda-forge"]
+# Both machines run Gentoo with glibc 2.43 and Linux 6.18
+platforms = [
+    { name = "laptop", platform = "linux-64", glibc = "2.43", linux = "6.18" },
+    { name = "pi", platform = "linux-aarch64", glibc = "2.43", linux = "6.18" },
+]
+
+[dependencies]
+python = "3.14.*"
+ros-jazzy-ros-base = "*"
+ros-jazzy-rmw-zenoh-cpp = "*"
+ros-jazzy-cv-bridge = "*"
+ros-jazzy-vision-msgs = "*"
+ros-jazzy-image-transport = "*"
+ros-jazzy-compressed-image-transport = "*"
+numpy = "*"
+opencv = "*"
+onnxruntime = { version = "*", build = "*cpu*" }
+colcon-common-extensions = "*"
+pytest = "*"
+cxx-compiler = "*"
+c-compiler = "*"
+cmake = "*"
+make = "*"
+pkg-config = "*"
+
+[pypi-dependencies]
+gpiod = "==2.6.0"
+
+[activation.env]
+# Keep ROS discovery traffic on this machine unless a task says otherwise;
+# car <-> laptop traffic goes through the Zenoh router on the car.
+ROS_AUTOMATIC_DISCOVERY_RANGE = "LOCALHOST"
+
+[feature.car]
+platforms = ["pi"]
+
+[feature.car.dependencies]
+libcamera = { version = "0.8.*", build = "*rpi_fork" }
+picamera2 = "*"
+simplejpeg = "*"
+smbus2 = "*"
+
+[feature.dev]
+platforms = ["laptop"]
+
+[feature.dev.dependencies]
+ros-jazzy-rviz2 = "*"
+ros-jazzy-rqt-image-view = "*"
+ros-jazzy-rqt-graph = "*"
+ros-jazzy-rqt-plot = "*"
+ros-jazzy-teleop-twist-keyboard = "*"
+
+[environments]
+car = ["car"]
+dev = ["dev"]

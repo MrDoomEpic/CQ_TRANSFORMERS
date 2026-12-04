@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+# busybox ntpd: the Pi 5 RTC has no battery by default, so set the clock
+# from the network. 10.55.0.2 is the computer on the USB-C cable (if it
+# serves NTP, e.g. chrony with "allow 10.55.0.0/24"), then the pool.
+
+description="busybox NTP client"
+
+command="/usr/sbin/ntpd"
+command_args="-n$(for s in ${NTP_SERVERS:-10.55.0.2 pool.ntp.org}; do printf ' -p %s' "$s"; done)"
+command_background="yes"
+pidfile="/run/ntpd.pid"
+
+depend() {
+	use net logger dns usb-gadget
+}

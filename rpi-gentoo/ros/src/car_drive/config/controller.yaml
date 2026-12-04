@@ -1,0 +1,26 @@
+# Behaviour of the motor node and the drive controller: speeds, thresholds.
+# Defaults live in car_drive/params.py and car_drive/controller.py; only the
+# values worth tuning are repeated here.
+motor_node:
+  ros__parameters:
+    pwm_frequency: 1000.0     # Hz
+    max_duty: 1.0
+    max_accel: 1.5            # m/s^2 at the wheel
+    max_decel: 3.0
+    brake_time: 0.06          # s of brake at the end of every ramp to zero
+    cmd_timeout: 0.2          # s without /cmd_vel -> stop
+
+drive_controller:
+  ros__parameters:
+    wait_for_green: true
+    stop_on_red: true
+    follow_speed: 0.15        # m/s
+    follow_kp: 100.0          # rad/s per m of line offset
+    line_lost_distance: 0.03  # m
+    corner_mode: auto         # auto | reverse | turn | stop
+    corner_speed: 0.12        # m/s
+    pivot_rate: 1.5           # rad/s
+    pivot_min_angle_deg: 15.0
+    pivot_max_angle_deg: 130.0
+    box_action: ignore          # stop | reverse | ignore  (off until the detector is trained on the real boxes)
+    sign_actions: ['']        # e.g. ['stop=stop:3', 'slow=speed:0.5:5', 'finish=finish']

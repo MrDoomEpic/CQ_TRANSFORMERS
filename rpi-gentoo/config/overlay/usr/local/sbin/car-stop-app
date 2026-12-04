@@ -1,0 +1,28 @@
+#!/bin/sh
+# Stop the car application: ros2 launch (its process group when the pgid is
+# given, else every car_bringup launch) and any ROS node left behind, then
+# make sure the motors are off. SIGINT first (nodes clean up), then TERM,
+# then KILL.
+#
+# usage: car-stop-app [launch-pgid]
+pgid=${1:-}
+alive() {
+    if [ -n "$pgid" ] && kill -0 -- "-$pgid" 2>/dev/null; then return 0; fi
+    pgrep -f 'ros2 launch car_bringup' >/dev/null || pgrep -f 'ros-args' >/dev/null
+}
+signal() {
+    [ -n "$pgid" ] && kill -"$1" -- "-$pgid" 2>/dev/null
+    pkill -"$1" -f 'ros2 launch car_bringup' 2>/dev/null
+    [ "$1" = INT ] || pkill -"$1" -f 'ros-args' 2>/dev/null
+}
+for sig in INT TERM KILL; do
+    alive || break
+    signal "$sig"
+    i=0
+    while alive && [ $i -lt 16 ]; do
+        sleep 0.5
+        i=$((i + 1))
+    done
+done
+/usr/local/sbin/car-motors-off
+exit 0

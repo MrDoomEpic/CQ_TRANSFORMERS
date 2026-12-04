@@ -1,0 +1,3 @@
+# Keys allowed to log in as root (one per line). The rpi-car key of the
+# development laptop (~/.ssh/rpi-car).
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIRM2dJtpC07VO6JpiLv7jMpZe2vAJraeoHndYqAWF5l rpi-car-laptop

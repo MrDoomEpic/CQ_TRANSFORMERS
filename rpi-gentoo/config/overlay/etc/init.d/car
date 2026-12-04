@@ -1,0 +1,26 @@
+#!/sbin/openrc-run
+# The car application: ros2 launch car_bringup car.launch.py, from the active
+# application (see car-app status), restarted by supervise-daemon if it
+# exits. Output goes to syslog (logread -f | grep car).
+
+description="Car application (ROS 2, car_bringup car.launch.py)"
+
+supervisor="supervise-daemon"
+command="/usr/local/sbin/car-launch"
+output_logger="logger -t car -p user.info"
+error_logger="logger -t car -p user.err"
+respawn_delay=3
+respawn_max=0
+retry="INT/10/TERM/5/KILL/2"
+
+depend() {
+	need zenohd
+	after net mdev usb-gadget
+	use logger
+}
+
+stop_post() {
+	# A launch or nodes left behind (car-launch killed hard), motor PWM.
+	/usr/local/sbin/car-stop-app
+	return 0
+}

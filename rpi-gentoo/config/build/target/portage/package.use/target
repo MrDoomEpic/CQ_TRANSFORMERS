@@ -1,0 +1,7 @@
+# busybox is the userland: mdev for hotplug/module autoload, syslogd/klogd.
+# savedconfig: savedconfig/sys-apps/busybox (ash resolves commands via PATH).
+sys-apps/busybox mdev syslog -pam savedconfig
+
+# virtual/tmpfiles (needed by OpenRC) comes from systemd-utils; the target
+# uses busybox mdev, so build it without udev (no udevd, hwdb, rules).
+sys-apps/systemd-utils -udev

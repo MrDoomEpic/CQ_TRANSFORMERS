@@ -1,0 +1,10 @@
+# Simulator course: lead-in straight, a tight zig-zag (four sharp corners,
+# 27 and 53 degrees between the legs), then a 63 degree bend and the line end.
+# Metres. The real course is unknown: this is a stand-in. The simulated car
+# has the IR boards of config/car.yaml (two 3-channel boards).
+tape_width: 0.019
+start: {x: 0.15, y: 0.0, yaw_deg: 0.0}
+semaphore: {green_after: 2.0}
+route: 0
+lines:
+  - [[0.0, 0.0], [0.8, 0.0], [0.2, 0.3], [0.8, 0.6], [0.2, 0.9], [0.8, 1.2], [0.8, 1.7]]

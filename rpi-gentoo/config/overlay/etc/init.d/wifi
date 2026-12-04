@@ -1,0 +1,34 @@
+#!/sbin/openrc-run
+# WiFi client on wlan0. The configuration lives on the boot partition
+# (/boot/wpa_supplicant.conf), editable from any computer before booting.
+
+description="WiFi (wpa_supplicant), configured from /boot/wpa_supplicant.conf"
+
+conf_src="/boot/wpa_supplicant.conf"
+conf="/run/wpa_supplicant.conf"
+command="/usr/sbin/wpa_supplicant"
+command_args="-i wlan0 -D nl80211 -c ${conf} -s"
+command_background="yes"
+pidfile="/run/wpa_supplicant.pid"
+
+depend() {
+	need localmount
+	use logger dev
+}
+
+start_pre() {
+	if [ ! -f "$conf_src" ]; then
+		ewarn "no $conf_src: WiFi not configured"
+		return 1
+	fi
+	install -m 600 "$conf_src" "$conf"
+	i=0
+	while [ ! -e /sys/class/net/wlan0 ] && [ $i -lt 20 ]; do
+		sleep 0.5
+		i=$((i + 1))
+	done
+	if [ ! -e /sys/class/net/wlan0 ]; then
+		eerror "wlan0 not present (WiFi driver or firmware missing?)"
+		return 1
+	fi
+}

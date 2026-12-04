@@ -1,0 +1,16 @@
+# Simulator: how the simulated car differs from the nominal description in
+# car.yaml (to check that the controller tolerates a wrong calibration).
+sim_node:
+  ros__parameters:
+    front_channels: 0           # 0: as many as front_pins in car.yaml (3-channel boards)
+    back_channels: 0
+    sim_rate: 200.0
+    sim_speed_scale: 1.0        # true top speed / max_wheel_speed
+    sim_deadband_scale: 0.9     # true start-up duty / min_duty
+    sim_skid_scale: 1.0         # true turn slip / skid_factor
+    sim_left_scale: 1.0
+    sim_right_scale: 1.0
+    sim_motor_tau: 0.08         # s
+    sim_wheel_noise: 0.05
+    sim_sensor_flip: 0.0
+    simulate_vision: true       # publish /vision/semaphore and box detections

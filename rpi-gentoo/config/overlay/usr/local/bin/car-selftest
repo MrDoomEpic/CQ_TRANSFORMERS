@@ -1,0 +1,62 @@
+#!/opt/car/env/bin/python3
+"""Check the car software stack: Python modules, camera, GPIO, I2C, PWM.
+
+Run on the Pi as root: car-selftest
+Prints one line per check; exit status 1 if any import fails.
+"""
+import glob
+import importlib
+import os
+import sys
+
+MODULES = [
+    ("rclpy", "rclpy (ROS 2)"),
+    ("numpy", "numpy"),
+    ("cv2", "OpenCV"),
+    ("onnxruntime", "ONNX Runtime"),
+    ("PIL", "Pillow"),
+    ("libcamera", "libcamera bindings"),
+    ("picamera2", "picamera2"),
+    ("gpiod", "libgpiod bindings"),
+    ("smbus2", "smbus2 (I2C)"),
+]
+
+failed = False
+print(f"python {sys.version.split()[0]}")
+for name, label in MODULES:
+    try:
+        mod = importlib.import_module(name)
+        version = getattr(mod, "__version__", "")
+        print(f"  ok    {label:22} {version}")
+    except Exception as exc:  # report every failure, keep going
+        failed = True
+        print(f"  FAIL  {label:22} {type(exc).__name__}: {exc}")
+
+print("camera")
+try:
+    from picamera2 import Picamera2
+    cams = Picamera2.global_camera_info()
+    if not cams:
+        print("  none detected (ribbon cable, camera_auto_detect=1 in config.txt?)")
+    for cam in cams:
+        print(f"  {cam.get('Num')}: {cam.get('Model')} {cam.get('Id', '')}")
+except Exception as exc:
+    print(f"  FAIL  {type(exc).__name__}: {exc}")
+
+print("gpio")
+for chip in sorted(glob.glob("/dev/gpiochip*")):
+    label = ""
+    try:
+        import gpiod
+        with gpiod.Chip(chip) as c:
+            info = c.get_info()
+            label = f"{info.label} ({info.num_lines} lines)"
+    except Exception:
+        pass
+    print(f"  {chip} {label}")
+
+print("i2c:  " + (" ".join(sorted(glob.glob("/dev/i2c-*"))) or "none (dtparam=i2c_arm=on?)"))
+pwm = sorted(glob.glob("/sys/class/pwm/pwmchip*"))
+print("pwm:  " + (" ".join(os.path.basename(p) for p in pwm) or "none (dtoverlay=pwm-2chan?)"))
+
+sys.exit(1 if failed else 0)

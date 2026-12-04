@@ -1,0 +1,4 @@
+# Transmit power limit for wlan0 in mBm (100 = 1 dBm). 1400 = 14 dBm, the
+# Romanian limit for 5725-5875 MHz and below every other band limit there.
+# Applied by /etc/udhcpc.sh when wlan0 gets its address (needs the link up).
+WIFI_TXPOWER_MBM=1400

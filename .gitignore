@@ -1,0 +1,16 @@
+# FPGA (Vivado) build output
+fpga/build/
+fpga/.Xil/
+fpga/*.jou
+fpga/*.log
+fpga/*.out
+fpga/clockInfo.txt
+
+# ROS workspace build output and environments
+rpi-gentoo/ros/build/
+rpi-gentoo/ros/install/
+rpi-gentoo/ros/log/
+rpi-gentoo/ros/.pixi
+.pytest_cache/
+__pycache__/
+*.pyc

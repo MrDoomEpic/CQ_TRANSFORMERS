@@ -1,0 +1,83 @@
+#!/bin/bash
+# Run the car application: ros2 launch car_bringup car.launch.py from the
+# active application (car-app status). Started by the car service under
+# supervise-daemon, which restarts it whenever it exits.
+#
+# A slot freshly installed by car-app carries a TRIAL marker: if its launch
+# exits within 60 s three times in a row, roll back to the previous slot
+# (or the built-in application); once it has run 60 s, it is confirmed.
+
+set -u
+. /usr/local/lib/car/env.sh --no-app
+
+uptime_s() { cut -d. -f1 /proc/uptime; }
+mkdir -p /run/car
+# Output goes to a logger pipe: losing it must not kill this script (and
+# orphan the launch).
+trap '' PIPE
+# One application at a time: a launch orphaned by an earlier instance of
+# this script (killed hard) would otherwise keep running beside the new one.
+/usr/local/sbin/car-stop-app
+# Devices created since the mdev coldplug (cameras probe late) for libcamera
+/usr/local/sbin/udev-db-stub
+
+app=$(car_app_dir)
+if [ -z "$app" ]; then
+    echo "no application installed (built-in, /app or try): idle"
+    exec sleep 2147483647
+fi
+set +u
+. "$app/install/setup.bash"
+export CAR_APP_DIR="$app" CAR_APP_VERSION="$(cat "$app/VERSION" 2>/dev/null || echo unknown)"
+set -u
+echo "running $app ($(cat "$app/VERSION" 2>/dev/null || echo unknown version))"
+
+trial=
+case "$app" in
+    /app/slots/*) [ -e "$app/TRIAL" ] && trial=1 ;;
+esac
+
+start=$(uptime_s)
+# Job control on for the start: the launch gets its own process group (so
+# stopping reaches every node), and SIGINT is not ignored in it (bash
+# ignores SIGINT in background jobs of non-interactive shells otherwise).
+# Extra launch arguments from the boot partition (one line, e.g.
+# "camera:=true vision:=true"), editable from any computer.
+args=
+[ -f /boot/car-launch.args ] && args=$(grep -v '^#' /boot/car-launch.args | tr '\n' ' ')
+echo "launch arguments: ${args:-none}"
+set -m
+ros2 launch car_bringup car.launch.py $args &
+child=$!
+set +m
+stop() {
+    /usr/local/sbin/car-stop-app "$child"
+    exit 0
+}
+trap stop INT TERM
+
+watcher=
+if [ -n "$trial" ]; then
+    ( sleep 60; kill -0 "$child" 2>/dev/null && car-app confirm "$app" ) &
+    watcher=$!
+fi
+
+wait "$child"
+rc=$?
+[ -n "$watcher" ] && kill "$watcher" 2>/dev/null
+# Nodes that outlived the launch, motors off
+/usr/local/sbin/car-stop-app "$child"
+ran=$(( $(uptime_s) - start ))
+echo "launch exited with status $rc after ${ran} s"
+
+if [ -n "$trial" ] && [ "$ran" -lt 60 ]; then
+    n=$(( $(cat /run/car/trial-failures 2>/dev/null || echo 0) + 1 ))
+    echo "$n" > /run/car/trial-failures
+    echo "new application failed $n time(s)"
+    if [ "$n" -ge 3 ]; then
+        echo "rolling back"
+        rm -f /run/car/trial-failures
+        car-app rollback --no-restart
+    fi
+fi
+exit "$rc"

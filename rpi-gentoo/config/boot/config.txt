@@ -1,0 +1,40 @@
+# Raspberry Pi 5 boot configuration (model car image).
+# This file is on the FAT boot partition: edit it from any computer.
+# Reference: https://www.raspberrypi.com/documentation/computers/config_txt.html
+
+arm_64bit=1
+kernel=kernel_2712.img
+# busybox initramfs: assembles the root from rootfs.squashfs (this partition)
+# plus a RAM overlay, and mounts the data partition.
+initramfs initramfs_2712 followkernel
+
+# Camera: detect official camera modules and load their overlay.
+camera_auto_detect=1
+# Contiguous memory for camera buffers.
+dtoverlay=cma,cma-256
+
+# I2C on GPIO2/GPIO3 (e.g. PCA9685 servo/ESC boards, IMUs).
+dtparam=i2c_arm=on
+
+# Hardware PWM for the motor driver speed inputs: GPIO12 (header pin 32) and
+# GPIO13 (pin 33) = RP1 pwm0 channels 0 and 1, /sys/class/pwm/pwmchip0.
+# Output stays low until software enables it. GPIO18/19 are channels 2/3.
+dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
+
+# USB-C port as a USB device (gadget mode): when the Pi is powered from a
+# computer, that computer sees a serial console (/dev/ttyACM0, root shell)
+# and a network link (Pi 10.55.0.1, the computer gets 10.55.0.2 by DHCP).
+dtoverlay=dwc2,dr_mode=peripheral
+
+# Serial console on the 3-pin debug UART connector (ttyAMA10). On the Pi 5
+# this does not touch GPIO14/15, which stay free.
+enable_uart=1
+
+# Crash diagnosis: keep the kernel log of the previous boot in a reserved
+# RAM area that survives a warm reboot (the hardware watchdog or panic=5 in
+# cmdline.txt reboot a hung car). After such a reboot: cat /sys/fs/pstore/*
+dtoverlay=ramoops-pi5,total-size=0x40000,record-size=0x10000,console-size=0x20000
+
+# Headless: no audio, keep the firmware framebuffer for the HDMI console.
+dtparam=audio=off
+disable_splash=1

@@ -1,0 +1,22 @@
+#!/sbin/openrc-run
+# OpenSSH server. Host keys are built into the image (the same keys every
+# boot and every image build); logins are by key only, see
+# /etc/ssh/sshd_config.d/00-car.conf for where keys are read from.
+
+description="OpenSSH server"
+
+command="/usr/sbin/sshd"
+command_args="-D"
+command_background="yes"
+pidfile="/run/sshd.pid"
+
+depend() {
+	# use, not need: sshd listens on every interface, and a network that
+	# fails to come up (no WiFi config, no cable) must not keep it down.
+	use logger net usb-gadget
+}
+
+start_pre() {
+	mkdir -p /run/sshd /var/empty
+	/usr/sbin/sshd -t || return 1
+}

@@ -1,0 +1,33 @@
+# Physical description of the car and its wiring, shared by all car_drive nodes.
+#
+# !!! PLACEHOLDER VALUES !!!  Everything marked MEASURE is a guess until the
+# car has been measured (see the package README, "Measuring the car").
+/**:
+  ros__parameters:
+    # --- geometry -------------------------------------------------------
+    track_width: 0.13         # MEASURE  m, centre of left tyre to centre of right tyre
+    wheelbase: 0.115          # MEASURE  m, front axle to rear axle (simulator, markers)
+    wheel_radius: 0.03365     # measured: wheel diameter 67.3 mm
+    skid_factor: 1.5          # MEASURE  effective track / track_width (turn slip), >= 1
+    # --- motors ---------------------------------------------------------
+    max_wheel_speed: 0.6      # MEASURE  m/s on the ground at 100 % duty
+    min_duty: 0.35            # MEASURE  0..1, duty at which the car just starts to move
+    left_gain: 1.0            # MEASURE  trim: > 1 if the left side is weaker
+    right_gain: 1.0           # MEASURE
+    invert_left: false        # true if the left side runs backwards (or swap its OUT wires)
+    invert_right: false
+    # --- IR line boards -------------------------------------------------
+    front_sensor_x: 0.10      # MEASURE  m, centre of the car to the front IR board (+)
+    back_sensor_x: -0.10      # MEASURE  m, centre of the car to the back IR board (-)
+    # Funduino 3-channel TCRT5000 boards (pins VCC GND L C R, digital
+    # comparator outputs, 69 x 28 mm). Powered from 3.3 V: at 5 V their
+    # outputs would put 5 V on the GPIOs.
+    channel_spacing: 0.015    # MEASURE  m, centre to centre of neighbouring TCRT5000s
+    front_pins: [23, 24, 25]  # front board L, C, R (header pins 16, 18, 22), car left to right
+    back_pins: [17, 27, 22]   # back board L, C, R (header pins 11, 13, 15), car left to right:
+                              # reverse the list if the back board's L sits on the car's right
+    front_line_is_high: false   # verified on the car: these boards output LOW over the black line
+    back_line_is_high: false    # verified on the car (same boards)
+    # --- cameras (simulator only) -----------------------------------------
+    front_camera_x: 0.10      # MEASURE  m
+    back_camera_x: -0.10      # MEASURE  m

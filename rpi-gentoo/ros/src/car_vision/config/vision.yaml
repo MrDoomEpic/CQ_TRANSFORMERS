@@ -1,0 +1,37 @@
+# Defaults for the car_vision nodes.
+semaphore_node:
+  ros__parameters:
+    default_end: front       # camera used until /drive/active_end is heard
+    max_rate: 20.0           # Hz cap; the camera's 15 fps is processed frame by frame
+    filter_window: 3         # majority vote over the last frames (1 = off)
+    filter_min_votes: 2
+    publish_detections: true # semaphore_<colour> in /vision/detections
+    proc_width: 640          # wider frames are shrunk to this before processing
+    require_housing: true    # a lit blob without the dark housing around it is ignored
+    # Colour model, fitted to 594 real frames of the FPGA semaphore on a monitor
+    # (vision/tools/tune_semaphore.py, 2026-12-04; held-out accuracy red 98%,
+    # yellow 100%, green 100%, no false lights; the hand-set values had yellow 0%).
+    # OpenCV hue 0..180: what the Camera Module 3 makes of the three lamps.
+    min_confidence: 0.32
+    hue_red: 170.0
+    hue_yellow: 36.9
+    hue_green: 58.9
+    hue_sigma: [12.9, 22.3, 26.3]   # tolerance per colour: red, yellow, green
+    hue_max: 95              # lit hues: H <= hue_max or H >= 160
+    s_min: 31                # min saturation / value of a lit pixel (the yellow lamp is pale on camera)
+    v_min: 127
+    v_white: 241             # clipped pixel (any saturation)
+    colour_weight: 0.39
+    conflict_colour_prob: 0.035
+
+detector_node:
+  ros__parameters:
+    model_path: ""           # "" = <share>/car_vision/models/detector.onnx
+    threads: 2               # of the Pi's 4 cores
+    spin_threads: false      # true: idle inference threads busy-wait (lower latency, more CPU)
+    score_threshold: 0.45
+    iou_threshold: 0.5
+    max_detections: 20
+    max_rate: 10.0           # Hz on the leading camera
+    inactive_every_n: 0      # N > 0: one inference on the other camera after every N
+    default_end: front

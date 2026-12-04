@@ -1,0 +1,13 @@
+# SSH to the car over the USB-C link (car 10.55.0.1).
+# usage: ssh -F tools/ssh_config car   (scp -F / rsync -e "ssh -F ..." alike)
+# The key is ~/.ssh/rpi-car; the car image carries its public half.
+Host car
+    HostName 10.55.0.1
+    User root
+    IdentityFile ~/.ssh/rpi-car
+    IdentitiesOnly yes
+    UserKnownHostsFile ~/.ssh/known_hosts.rpi-car
+    StrictHostKeyChecking accept-new
+    ConnectTimeout 5
+    ServerAliveInterval 5
+    ServerAliveCountMax 3

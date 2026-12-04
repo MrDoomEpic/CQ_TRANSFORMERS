@@ -1,0 +1,80 @@
+# Paths the boot and runtime of the image depend on (inittab, init scripts,
+# initramfs handoff, car tooling). Step 04 checks each exists in the target,
+# resolved inside the target root (merged-usr symlinks included).
+
+# init, OpenRC, consoles
+/sbin/init
+/sbin/openrc
+/sbin/openrc-run
+/sbin/supervise-daemon
+/sbin/getty
+/sbin/halt
+/sbin/reboot
+/sbin/shutdown
+/sbin/sulogin
+/usr/local/sbin/autologin
+/bin/sh
+
+# devices, modules, logging
+/sbin/mdev
+/sbin/modprobe
+/sbin/syslogd
+/sbin/klogd
+/usr/bin/logger
+/bin/mountpoint
+
+# network, ssh, time
+/sbin/udhcpc
+/etc/udhcpc.sh
+/usr/sbin/wpa_supplicant
+/usr/sbin/sshd
+/usr/bin/ssh-keygen
+/usr/sbin/ntpd
+/sbin/ip
+
+# application partition (car-app)
+/bin/findmnt
+/sbin/e2fsck
+/usr/bin/flock
+/bin/bash
+
+# firmware
+/lib/firmware/regulatory.db
+/lib/firmware/brcm/brcmfmac43455-sdio.bin
+/lib/firmware/brcm/brcmfmac43455-sdio.txt
+/lib/firmware/brcm/brcmfmac43455-sdio.clm_blob
+
+# kernel and boot files picked up by step 06
+/boot/kernel_2712.img
+/boot/bcm2712-rpi-5-b.dtb
+/boot/overlays/overlay_map.dtb
+
+# car stack: ROS environment (pixi), application store and launcher
+/opt/car/activate.sh
+/opt/car/env/bin/python3
+/opt/car/env/bin/ros2
+/opt/car/env/bin/colcon
+/opt/car/env/lib/rmw_zenoh_cpp/rmw_zenohd
+/opt/car/env/lib/libcamera/ipa/ipa_rpi_pisp.so
+/opt/car/env/share/libcamera/ipa/rpi/pisp
+/usr/local/lib/car/env.sh
+/usr/local/sbin/car-app
+/usr/local/sbin/car-launch
+/usr/local/sbin/car-zenohd
+/usr/local/sbin/car-motors-off
+/usr/local/bin/car-selftest
+/usr/local/bin/car-motor-test
+/etc/ssh/ssh_host_ed25519_key
+/etc/ssh/car_authorized_keys
+/app
+
+# USB gadget (serial console + network over the USB-C cable)
+/usr/local/sbin/ttygs-getty
+/usr/sbin/udhcpd
+/etc/udhcpd.usb0.conf
+/etc/modprobe.d/usb-gadget.conf
+/usr/local/sbin/udev-db-stub
+/usr/local/sbin/car-stop-app
+/usr/local/bin/car-part
+/usr/sbin/iw
+/sbin/watchdog

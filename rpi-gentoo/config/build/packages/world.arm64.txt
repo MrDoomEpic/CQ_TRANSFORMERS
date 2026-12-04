@@ -1,0 +1,37 @@
+# Target rootfs package set (Raspberry Pi 5 model car).
+# Installed by step 04 with --root-deps=rdeps (runtime deps only) from the
+# binpkgs prepared by step 03 (official arm64 binhost + local builds).
+
+# Base system: busybox userland, OpenRC on sysvinit
+sys-apps/baselayout
+sys-libs/glibc
+sys-apps/busybox
+sys-apps/openrc
+sys-apps/sysvinit
+# modprobe for the xz-compressed Raspberry Pi kernel modules
+sys-apps/kmod
+# libstdc++/libgcc_s runtime only; step 04 prunes the compilers
+sys-devel/gcc
+# mount/findmnt, e2fsck for the application partition
+sys-apps/util-linux
+sys-fs/e2fsprogs
+# the ROS environment activation (pixi shell-hook) is bash
+app-shells/bash
+
+# Raspberry Pi 5: kernel, modules, device trees, WiFi firmware
+sys-kernel/raspberrypi-image
+sys-firmware/raspberrypi-wifi-ucode
+net-wireless/wireless-regdb
+
+# Networking and remote access
+net-wireless/wpa_supplicant
+# WiFi transmit power cap (wifi service)
+net-wireless/iw
+net-misc/openssh
+app-misc/ca-certificates
+
+# Debug tools for the motor and sensor pins (gpioinfo/gpioset, i2cdetect).
+# Camera, Python, ROS 2 and the rest of the application stack come from the
+# pixi "car" environment (ros/pixi.toml), installed by step 04 at /opt/car.
+dev-libs/libgpiod
+sys-apps/i2c-tools

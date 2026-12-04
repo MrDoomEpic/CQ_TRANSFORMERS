@@ -1,0 +1,114 @@
+#!/bin/busybox sh
+# Initramfs init for the Raspberry Pi 5 model car image.
+#
+# Card layout (MBR):
+#   1  FAT32 "CARBOOT"  firmware, kernel, this initramfs, config.txt
+#   2  squashfs         the system, read-only
+#   3  ext4 "CARAPP"    application slots, updated over the air (car-app)
+#
+# Assembles the root filesystem:
+#   lower  partition 2 (squashfs, read-only)
+#   upper  tmpfs: the system can write anywhere, every boot starts clean
+# and mounts, both read-only (nothing on the card is written at runtime,
+# except /app for the few seconds of an application update):
+#   /boot  partition 1
+#   /app   partition 3 (absent or broken: the built-in application runs)
+#
+# Kernel command line (cmdline.txt on the boot partition):
+#   carboot=LABEL=CARBOOT   boot partition (LABEL=..., UUID=... or /dev/...);
+#                           the system is partition 2 of the same disk
+#   carapp=LABEL=CARAPP     application partition
+#   break=modules|mounts|switch   drop to a shell at that point
+
+/bin/busybox --install -s /bin
+export PATH=/bin
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+exec 0</dev/console 1>/dev/console 2>&1
+
+CARBOOT=LABEL=CARBOOT
+CARAPP=LABEL=CARAPP
+BREAK=
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in
+        carboot=*) CARBOOT=${arg#carboot=} ;;
+        carapp=*)  CARAPP=${arg#carapp=} ;;
+        break=*)   BREAK=${arg#break=} ;;
+    esac
+done
+
+log() { echo "[initramfs] $*"; }
+GADGET_SHELL=
+rescue() {
+    echo "[initramfs] $*"
+    echo "[initramfs] dropping to a shell; exit to retry the boot"
+    # Also on the USB gadget serial port (/dev/ttyACM0 on the computer
+    # powering the Pi), once: no monitor or UART adapter needed.
+    if [ -z "$GADGET_SHELL" ] && [ -e /dev/ttyGS0 ]; then
+        GADGET_SHELL=1
+        setsid sh -c "echo '[initramfs] $*' >&2; exec sh -i" \
+            </dev/ttyGS0 >/dev/ttyGS0 2>&1 &
+    fi
+    setsid cttyhack sh
+}
+die() {
+    while true; do rescue "FATAL: $*"; done
+}
+
+# Resolve LABEL=/UUID=/path to a device node, waiting for the SD card.
+resolve() {
+    i=0
+    while [ $i -lt 50 ]; do
+        case "$1" in
+            LABEL=*|UUID=*) dev=$(findfs "$1" 2>/dev/null) ;;
+            *) dev=$1 ;;
+        esac
+        [ -n "$dev" ] && [ -b "$dev" ] && { echo "$dev"; return 0; }
+        sleep 0.2
+        i=$((i + 1))
+    done
+    return 1
+}
+
+log "loading modules"
+while read -r mod args; do
+    insmod "$mod" $args 2>/dev/null || true
+done < /etc/modules.order
+[ "$BREAK" = modules ] && rescue "break=modules"
+
+mkdir -p /run/boot /run/lower /run/rw /newroot
+
+bootdev=$(resolve "$CARBOOT") || die "boot partition $CARBOOT not found"
+# Partition 2 of the same disk: /dev/mmcblk0p1 -> /dev/mmcblk0p2
+sysdev=${bootdev%1}2
+log "boot partition $bootdev, system $sysdev"
+[ -b "$sysdev" ] || die "system partition $sysdev not found"
+[ "$(head -c 4 "$sysdev")" = hsqs ] || die "$sysdev is not a squashfs"
+
+mount -t squashfs -o ro "$sysdev" /run/lower || die "cannot mount $sysdev"
+mount -t tmpfs -o mode=0755 tmpfs /run/rw
+mkdir -p /run/rw/upper /run/rw/work
+mount -t overlay overlay \
+    -o lowerdir=/run/lower,upperdir=/run/rw/upper,workdir=/run/rw/work /newroot \
+    || die "cannot mount the overlay root"
+
+mkdir -p /newroot/boot /newroot/app
+mount -t vfat -o ro,fmask=0177,dmask=0077 "$bootdev" /newroot/boot \
+    || log "cannot mount $bootdev on /boot"
+
+if appdev=$(resolve "$CARAPP"); then
+    log "application partition $appdev"
+    mount -t ext4 -o ro,noatime "$appdev" /newroot/app \
+        || log "cannot mount $appdev: the built-in application will run"
+else
+    log "no application partition $CARAPP: the built-in application will run"
+fi
+[ "$BREAK" = mounts ] && rescue "break=mounts"
+
+mount --move /dev /newroot/dev
+umount /sys /proc
+[ "$BREAK" = switch ] && rescue "break=switch"
+log "switching root"
+exec switch_root /newroot /sbin/init

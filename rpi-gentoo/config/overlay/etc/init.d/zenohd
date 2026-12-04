@@ -1,0 +1,18 @@
+#!/sbin/openrc-run
+# Zenoh router for ROS 2. The car's nodes need it to find each other, so it
+# runs on the car (the car works without the laptop); the laptop connects
+# to it on tcp/7447.
+
+description="Zenoh router for ROS 2 (tcp/7447)"
+
+supervisor="supervise-daemon"
+command="/usr/local/sbin/car-zenohd"
+output_logger="logger -t zenohd -p daemon.info"
+error_logger="logger -t zenohd -p daemon.err"
+respawn_delay=2
+respawn_max=0
+
+depend() {
+	after net usb-gadget
+	use logger
+}

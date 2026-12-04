@@ -1,0 +1,12 @@
+#!/bin/sh
+# libudev compatibility without udevd: mark every character device as
+# initialised (an empty /run/udev/data/c<major>:<minor>). libudev users
+# enumerate only initialised devices, and this system runs mdev, not udevd;
+# libcamera of the ROS environment (conda-forge) finds the cameras through
+# libudev, so without this it sees none. Idempotent and cheap: run after
+# coldplug (mdev service) and before the application starts (car-launch).
+mkdir -p /run/udev/data
+for dev in /sys/dev/char/*; do
+    stub=/run/udev/data/c${dev##*/}
+    [ -e "$stub" ] || : > "$stub"
+done

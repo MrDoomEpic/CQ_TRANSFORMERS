@@ -1,0 +1,45 @@
+#!/sbin/openrc-run
+# busybox mdev as a netlink daemon (no kernel uevent helper needed): drivers
+# for devices that appear later (hotplug, or created by other drivers) and
+# permissions. Coldplug: load the drivers for every device present at boot
+# from its modalias, in passes, since loaded drivers create new devices
+# (the I2C controllers make the camera sensor appear); then mdev -s for the
+# permissions of what exists, and udev-db-stub for libudev users.
+
+description="busybox mdev: device permissions and driver autoload"
+pidfile="/run/mdev.pid"
+
+depend() {
+	need sysfs dev-mount
+	provide dev
+	before checkfs fsck localmount
+	keyword -containers
+}
+
+start() {
+	ebegin "Starting mdev"
+	start-stop-daemon --start --background --make-pidfile \
+		--pidfile "$pidfile" --exec /sbin/mdev -- -d -f
+	eend $? || return 1
+
+	ebegin "Coldplugging devices"
+	pass=0
+	before=-1
+	while [ $pass -lt 4 ]; do
+		now=$(wc -l < /proc/modules)
+		[ "$now" -eq "$before" ] && break
+		before=$now
+		find /sys/devices -name modalias -exec cat {} + 2>/dev/null \
+			| sort -u | xargs /sbin/modprobe -abq 2>/dev/null
+		pass=$((pass + 1))
+	done
+	/sbin/mdev -s
+	/usr/local/sbin/udev-db-stub
+	eend 0
+}
+
+stop() {
+	ebegin "Stopping mdev"
+	start-stop-daemon --stop --pidfile "$pidfile" --exec /sbin/mdev
+	eend $?
+}

@@ -1,0 +1,27 @@
+#!/sbin/openrc-run
+# busybox syslogd into an in-memory ring buffer (read with logread) and
+# klogd: no log writes to the SD card.
+
+description="busybox system logger (in-memory, read with logread)"
+
+command="/sbin/syslogd"
+command_args="${SYSLOGD_OPTS:--n -C256}"
+command_background="yes"
+pidfile="/run/syslogd.pid"
+
+depend() {
+	need localmount
+	provide logger
+	before net
+}
+
+start_post() {
+	start-stop-daemon --start --exec /sbin/klogd \
+		--pidfile /run/klogd.pid --background --make-pidfile \
+		-- ${KLOGD_OPTS:--n}
+}
+
+stop_pre() {
+	start-stop-daemon --stop --exec /sbin/klogd \
+		--pidfile /run/klogd.pid 2>/dev/null
+}

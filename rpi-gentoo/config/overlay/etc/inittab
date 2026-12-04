@@ -1,0 +1,33 @@
+#
+# /etc/inittab - sysvinit + OpenRC, Raspberry Pi 5 model car
+#
+
+id:3:initdefault:
+
+si::sysinit:/sbin/openrc sysinit
+rc::bootwait:/sbin/openrc boot
+
+l0u:0:wait:/sbin/telinit u
+l0:0:wait:/sbin/openrc shutdown
+l0s:0:wait:/sbin/halt -dhnp
+l1:1:wait:/sbin/openrc single
+l2:2:wait:/sbin/openrc nonetwork
+l3:3:wait:/sbin/openrc default
+l4:4:wait:/sbin/openrc default
+l5:5:wait:/sbin/openrc default
+l6u:6:wait:/sbin/telinit u
+l6:6:wait:/sbin/openrc reboot
+l6r:6:wait:/sbin/reboot -dkn
+
+su0:S:wait:/sbin/openrc single
+su1:S:wait:/sbin/sulogin
+
+# Consoles: HDMI (tty1) and the Pi 5 debug UART connector (ttyAMA10), both
+# logged in as root without a prompt (physical access means root anyway;
+# the network side is SSH keys only).
+c1:2345:respawn:/sbin/getty -n -l /usr/local/sbin/autologin 38400 tty1 linux
+s0:2345:respawn:/sbin/getty -n -l /usr/local/sbin/autologin 115200 ttyAMA10 vt100
+# USB gadget serial (the computer powering the Pi sees /dev/ttyACM0)
+g0:2345:respawn:/usr/local/sbin/ttygs-getty
+
+ca:12345:ctrlaltdel:/sbin/shutdown -r now

@@ -1,0 +1,15 @@
+# qemu: user-mode emulation only, statically linked so the binfmt_misc
+# F flag can serve it into the target chroot (which has no x86 libraries).
+app-emulation/qemu static-user QEMU_SOFTMMU_TARGETS: -* QEMU_USER_TARGETS: -* aarch64
+
+# Static libraries needed to link qemu-user statically.
+dev-libs/glib static-libs
+dev-libs/libffi static-libs
+dev-libs/libpcre2 static-libs
+sys-libs/zlib static-libs
+virtual/zlib static-libs
+sys-apps/attr static-libs
+sys-libs/libcap-ng static-libs
+
+# Image assembly
+sys-fs/squashfs-tools lzma zstd

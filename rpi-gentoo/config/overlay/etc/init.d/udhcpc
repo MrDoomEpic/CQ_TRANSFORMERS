@@ -1,0 +1,36 @@
+#!/sbin/openrc-run
+# busybox DHCP client, one instance per interface: udhcpc.<iface>
+# (symlinks to this script; the interface is taken from the service name).
+
+description="busybox DHCP client"
+
+iface="${RC_SVCNAME#*.}"
+command="/sbin/udhcpc"
+command_args="-i ${iface} -s /etc/udhcpc.sh -f -R -S -x hostname:$(hostname) ${UDHCPC_OPTS}"
+command_background="yes"
+pidfile="/run/udhcpc.${iface}.pid"
+
+depend() {
+	need localmount
+	use logger
+	provide net
+	[ "$iface" = wlan0 ] && need wifi
+}
+
+start_pre() {
+	if [ "$iface" = "$RC_SVCNAME" ]; then
+		eerror "use a per-interface symlink, e.g. udhcpc.eth0"
+		return 1
+	fi
+	# The NIC driver loads during coldplug: wait briefly for the interface.
+	i=0
+	while [ ! -e "/sys/class/net/$iface" ] && [ $i -lt 20 ]; do
+		sleep 0.5
+		i=$((i + 1))
+	done
+	if [ ! -e "/sys/class/net/$iface" ]; then
+		ewarn "$iface not present"
+		return 1
+	fi
+	ip link set "$iface" up
+}

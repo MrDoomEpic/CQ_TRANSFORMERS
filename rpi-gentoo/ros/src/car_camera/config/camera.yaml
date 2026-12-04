@@ -1,0 +1,46 @@
+# Defaults for car_camera/camera_node (both cameras share these settings).
+camera_node:
+  ros__parameters:
+    backend: auto            # auto = picamera2 on the car, synthetic pattern elsewhere
+                             # laptop: folder | video | synthetic (see front_source / back_source)
+    # Which sensor faces forward: index ("0") or any part of the libcamera id.
+    # `ros2 run car_camera camera_check` lists the ids. Swap these two if the
+    # car sees "front" at the back. An empty string disables that camera.
+    front_camera: "i2c@80000"   # verified on the car: the camera on I2C bus 80000 faces forward
+    back_camera: "i2c@88000"
+    front_rotate_180: false  # camera mounted upside down
+    back_rotate_180: false
+    front_camera_info_file: ""   # ROS calibration YAML; publishes camera_info when set
+    back_camera_info_file: ""
+    front_source: ""         # folder/video backends: image folder or video file
+    back_source: ""
+
+    width: 640
+    height: 360
+    fps: 15.0                # sensor frame rate (semaphore needs >= 10 Hz)
+    idle_fps: 5.0            # publishing rate of the end that is not leading; 0 = fps
+    sensor_mode: full        # full: whole field of view (2304x1296 binned); crop: centre 1536x864
+    jpeg_quality: 80
+    jpeg_fps: 10.0           # the compressed topic is encoded only while subscribed
+    publish_raw: true
+    publish_compressed: true
+    reliable: true
+
+    # Exposure. Auto exposure with a slightly negative EV keeps the lit lamp of
+    # the semaphore from clipping to white. For full control: ae_enable false,
+    # exposure_time_us and analogue_gain set.
+    ae_enable: true
+    ev: -0.5
+    exposure_time_us: 0
+    analogue_gain: 0.0
+    flicker_period_us: 0     # 10000 for 50 Hz lighting if bands appear; 0 = off
+    # White balance. auto is fine to start with; for stable colours let the node
+    # log ColourGains at the venue (log_metadata_period) and fix them here,
+    # e.g. [1.9, 1.7] = [red, blue]. Non-zero gains turn AWB off.
+    awb_mode: auto           # auto | indoor | tungsten | fluorescent | daylight | cloudy | incandescent
+    colour_gains: [0.0, 0.0]
+    # Focus. manual at a fixed distance does not hunt while driving.
+    af_mode: manual          # manual | auto | continuous
+    lens_position: 0.7       # dioptres = 1 / distance in m (0 = infinity, 0.7 = 1.4 m)
+    extra_controls: ""       # JSON, e.g. '{"Sharpness": 1.5}'
+    log_metadata_period: 10.0

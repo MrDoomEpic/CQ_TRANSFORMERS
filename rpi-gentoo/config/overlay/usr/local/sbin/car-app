@@ -1,0 +1,241 @@
+#!/bin/bash
+# car-app: the car application store, updated over the air.
+#
+#   car-app install [--try] [--no-restart] < app.tar
+#                         build the application in app.tar and run it
+#                         --try: in RAM only (/run/car/try), gone at reboot
+#   car-app rollback [--no-restart]    drop a try run, else back to the
+#                                      previous slot
+#   car-app use <slot>|builtin [--no-restart]
+#   car-app status                     what runs, what is installed
+#   car-app confirm <dir>              mark a trial slot good (car-launch)
+#   car-app prune [N]                  keep the N newest slots (default 5)
+#
+# app.tar holds src/ (colcon packages) and VERSION (one line); see
+# tools/car-deploy.sh on the laptop.
+#
+# Partition 3 is mounted read-only on /app and made writable only inside
+# this tool. A slot is built in place (colcon records its install path), is
+# marked complete when the build finishes, and only then does /app/current
+# switch to it, with a single rename. A power cut at any point leaves the
+# previous application in place. Layout:
+#   /app/slots/NNNN/{src,install,VERSION,COMPLETE[,TRIAL]}
+#   /app/current, /app/previous -> slots/NNNN
+
+set -euo pipefail
+
+APP=/app
+SLOTS=$APP/slots
+TRY=/run/car/try
+PY=/opt/car/env/bin/python3
+
+die() { echo "car-app: $*" >&2; exit 1; }
+
+# Serialise car-app runs (car-launch calls confirm/rollback too).
+mkdir -p /run/car
+exec 9>/run/car/car-app.lock
+flock 9
+
+IS_RW=0
+WORKDIR=
+cleanup() {
+    [ -n "$WORKDIR" ] && rm -rf "$WORKDIR"
+    if [ $IS_RW = 1 ]; then
+        sync
+        mount -o remount,ro "$APP" || echo "car-app: cannot remount $APP read-only" >&2
+    fi
+}
+trap cleanup EXIT
+
+# Make /app writable until this tool exits.
+rw() {
+    [ $IS_RW = 1 ] && return 0
+    mountpoint -q "$APP" || die "$APP is not mounted (no application partition)"
+    mount -o remount,rw "$APP"
+    IS_RW=1
+}
+
+# Point $APP/<name> at <target> with one rename (atomic on ext4).
+set_link() {
+    "$PY" -c 'import os, sys
+tmp = sys.argv[2] + ".new"
+if os.path.lexists(tmp):
+    os.unlink(tmp)
+os.symlink(sys.argv[1], tmp)
+os.replace(tmp, sys.argv[2])' "$2" "$APP/$1"
+}
+
+link_of() { readlink "$APP/$1" 2>/dev/null || true; }
+
+restart() {
+    [ "$no_restart" = 1 ] && return 0
+    # 9>&-: the service must not inherit the lock, or it holds it forever
+    rc-service car restart >/dev/null 2>&1 9>&- || rc-service car start 9>&-
+    echo "car service restarted"
+}
+
+active() {
+    . /usr/local/lib/car/env.sh --no-app >/dev/null 2>&1 || true
+    car_app_dir
+}
+
+cmd_install() {
+    local try=0 tmp dest name n version
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --try) try=1 ;;
+            --no-restart) no_restart=1 ;;
+            *) die "install: unknown option $1" ;;
+        esac
+        shift
+    done
+    tmp=$(mktemp -d /tmp/car-app.XXXXXX)
+    WORKDIR=$tmp
+    tar -x -C "$tmp" -f - || die "cannot read the application archive on stdin"
+    [ -d "$tmp/src" ] || die "archive has no src/"
+    version=$(head -n1 "$tmp/VERSION" 2>/dev/null || echo unknown)
+
+    if [ $try = 1 ]; then
+        dest=$TRY
+        rm -rf "$dest"
+    else
+        rw
+        mkdir -p "$SLOTS"
+        # Incomplete slots are leftovers of an interrupted install.
+        for d in "$SLOTS"/*; do
+            [ -d "$d" ] && [ ! -e "$d/COMPLETE" ] && rm -rf "$d"
+        done
+        n=$(ls "$SLOTS" | sed -n 's/^\([0-9]\{4\}\).*/\1/p' | sort -n | tail -1)
+        n=$(printf '%04d' $(( 10#${n:-0} + 1 )))
+        name=$n
+        dest=$SLOTS/$name
+    fi
+    mkdir -p "$dest"
+    cp -a "$tmp/src" "$dest/src"
+    echo "$version" > "$dest/VERSION"
+
+    echo "building $version into $dest"
+    (
+        . /usr/local/lib/car/env.sh --no-app
+        cd "$tmp"
+        colcon --log-base "$tmp/log" build --merge-install \
+            --base-paths "$dest/src" --build-base "$tmp/build" \
+            --install-base "$dest/install" \
+            --event-handlers console_cohesion- summary+ parallel_status-
+    ) || { [ $try = 1 ] || rm -rf "$dest"; die "build failed, nothing changed"; }
+
+    if [ $try = 1 ]; then
+        echo "trying $version from RAM until the next reboot"
+    else
+        touch "$dest/TRIAL" "$dest/COMPLETE"
+        sync
+        cur=$(link_of current)
+        [ -n "$cur" ] && set_link previous "$cur"
+        set_link current "slots/$name"
+        rm -rf "$TRY" /run/car/trial-failures
+        echo "slot $name is now current (previous: ${cur:-built-in})"
+    fi
+    restart
+}
+
+cmd_rollback() {
+    [ "${1:-}" = --no-restart ] && no_restart=1
+    local cur prev
+    cur=$(link_of current)
+    prev=$(link_of previous)
+    if [ -d "$TRY" ]; then
+        # A try run in RAM: drop it, back to the installed application.
+        rm -rf "$TRY" /run/car/trial-failures
+        echo "dropped the try run, back to ${cur:-the built-in application}"
+        restart
+        return
+    fi
+    rw
+    if [ -n "$prev" ] && [ -f "$APP/$prev/COMPLETE" ]; then
+        set_link current "$prev"
+        [ -n "$cur" ] && set_link previous "$cur"
+        echo "current: $prev (was ${cur:-built-in})"
+    elif [ -n "$cur" ]; then
+        rm -f "$APP/current"
+        set_link previous "$cur"
+        echo "current: built-in application (was $cur)"
+    else
+        echo "nothing to roll back: the built-in application is running"
+    fi
+    restart
+}
+
+cmd_use() {
+    local want=${1:-} cur
+    [ -n "$want" ] || die "use: which slot? (car-app status lists them)"
+    [ "${2:-}" = --no-restart ] && no_restart=1
+    cur=$(link_of current)
+    rm -rf "$TRY"
+    rw
+    if [ "$want" = builtin ]; then
+        rm -f "$APP/current"
+    else
+        want=${want#slots/}
+        [ -f "$SLOTS/$want/COMPLETE" ] || die "no complete slot $want"
+        set_link current "slots/$want"
+    fi
+    [ -n "$cur" ] && [ "$cur" != "slots/$want" ] && set_link previous "$cur"
+    echo "current: $want"
+    restart
+}
+
+cmd_confirm() {
+    local dir=${1:-}
+    case "$dir" in /app/slots/*) ;; *) die "confirm: not a slot: $dir" ;; esac
+    [ -e "$dir/TRIAL" ] || return 0
+    rw
+    rm -f "$dir/TRIAL"
+    echo "confirmed $dir"
+}
+
+cmd_prune() {
+    local keep=${1:-5} cur prev d i=0
+    cur=$(link_of current)
+    prev=$(link_of previous)
+    rw
+    for d in $(ls -r "$SLOTS" 2>/dev/null); do
+        case "slots/$d" in "$cur"|"$prev") continue ;; esac
+        i=$((i + 1))
+        if [ $i -gt "$keep" ] || [ ! -e "$SLOTS/$d/COMPLETE" ]; then
+            rm -rf "${SLOTS:?}/$d"
+            echo "removed slot $d"
+        fi
+    done
+}
+
+cmd_status() {
+    local a d mark
+    a=$(active)
+    echo "running:  ${a:-nothing} ($(cat "${a:-/nonexistent}/VERSION" 2>/dev/null || echo -))"
+    [ -d "$TRY/install" ] && echo "try:      $TRY (RAM, until reboot)"
+    echo "current:  $(link_of current || true)"
+    echo "previous: $(link_of previous || true)"
+    echo "built-in: /opt/car/app ($(cat /opt/car/app/VERSION 2>/dev/null || echo none))"
+    echo "slots:"
+    for d in $(ls "$SLOTS" 2>/dev/null); do
+        mark=
+        [ -e "$SLOTS/$d/TRIAL" ] && mark=" (trial)"
+        [ -e "$SLOTS/$d/COMPLETE" ] || mark=" (incomplete)"
+        echo "  $d  $(cat "$SLOTS/$d/VERSION" 2>/dev/null)$mark"
+    done
+    echo "service:  $(rc-service car status 2>/dev/null | sed 's/^ *\* *//')"
+    df -h "$APP" 2>/dev/null | awk 'NR == 2 { print "space:    " $4 " free of " $2 }'
+}
+
+no_restart=0
+cmd=${1:-status}
+[ $# -gt 0 ] && shift
+case "$cmd" in
+    install)  cmd_install "$@" ;;
+    rollback) cmd_rollback "$@" ;;
+    use)      cmd_use "$@" ;;
+    confirm)  cmd_confirm "$@" ;;
+    prune)    cmd_prune "$@" ;;
+    status)   cmd_status ;;
+    *) sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; exit 1 ;;
+esac
